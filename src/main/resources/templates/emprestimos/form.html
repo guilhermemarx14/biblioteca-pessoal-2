@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${tituloPagina})}"></head>
+<body>
+    <header th:replace="~{fragments :: cabecalho}"></header>
+
+    <main class="pagina">
+        <div th:replace="~{fragments :: mensagens}"></div>
+
+        <div class="formulario">
+            <div class="pagina-titulo">
+                <h2 th:text="${tituloPagina}">Empréstimo</h2>
+            </div>
+
+            <form th:action="@{${acao}}" th:object="${form}" method="post" class="cartao">
+                <p>
+                    <label for="idLivro">Livro</label>
+                    <select id="idLivro" class="w3-select w3-border" th:field="*{idLivro}" required>
+                        <option value="">Selecione...</option>
+                        <option th:each="livro : ${livros}" th:value="${livro.id}" th:text="${livro.titulo}"></option>
+                    </select>
+                </p>
+                <p>
+                    <label for="nomePessoa">Nome da pessoa</label>
+                    <input id="nomePessoa" class="w3-input w3-border" type="text" th:field="*{nomePessoa}" required>
+                </p>
+                <p>
+                    <label for="dataEmprestimo">Data do empréstimo</label>
+                    <input id="dataEmprestimo" class="w3-input w3-border" type="date" th:field="*{dataEmprestimo}" required>
+                </p>
+                <div class="acoes">
+                    <button type="submit" class="w3-button btn-principal">Salvar</button>
+                    <a th:href="@{/emprestimos}" class="w3-button w3-light-grey">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </main>
+</body>
+</html>

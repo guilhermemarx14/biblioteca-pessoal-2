@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${tituloPagina})}"></head>
+<body>
+    <header th:replace="~{fragments :: cabecalho}"></header>
+
+    <main class="pagina">
+        <div th:replace="~{fragments :: mensagens}"></div>
+
+        <div class="formulario">
+            <div class="pagina-titulo">
+                <h2 th:text="${tituloPagina}">Livro</h2>
+            </div>
+
+            <form th:action="@{${acao}}" th:object="${form}" method="post" class="cartao">
+                <p>
+                    <label for="isbn">ISBN</label>
+                    <input id="isbn" class="w3-input w3-border" type="text" th:field="*{isbn}" required>
+                </p>
+                <p>
+                    <label for="titulo">Título</label>
+                    <input id="titulo" class="w3-input w3-border" type="text" th:field="*{titulo}" required>
+                </p>
+                <p>
+                    <label for="autores">Autores <small>(separados por vírgula)</small></label>
+                    <input id="autores" class="w3-input w3-border" type="text" th:field="*{autores}">
+                </p>
+                <p>
+                    <label for="classificacoes">Classificações <small>(separadas por vírgula)</small></label>
+                    <input id="classificacoes" class="w3-input w3-border" type="text" th:field="*{classificacoes}">
+                </p>
+                <p>
+                    <label for="quantidade">Quantidade no catálogo</label>
+                    <input id="quantidade" class="w3-input w3-border" type="number" min="0" th:field="*{quantidade}" required>
+                </p>
+                <p>
+                    <input id="lido" class="w3-check" type="checkbox" th:field="*{lido}">
+                    <label for="lido">Já li este livro</label>
+                </p>
+                <div class="acoes">
+                    <button type="submit" class="w3-button btn-principal">Salvar</button>
+                    <a th:href="@{/livros}" class="w3-button w3-light-grey">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </main>
+</body>
+</html>

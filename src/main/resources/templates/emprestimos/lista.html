@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Empréstimos')}"></head>
+<body>
+    <header th:replace="~{fragments :: cabecalho}"></header>
+
+    <main class="pagina">
+        <div th:replace="~{fragments :: mensagens}"></div>
+
+        <div class="pagina-titulo">
+            <h2>🤝 Empréstimos</h2>
+            <a th:href="@{/emprestimos/novo}" class="w3-button btn-principal">+ Novo empréstimo</a>
+        </div>
+
+        <div class="grade">
+            <div class="cartao" th:each="emprestimo : ${emprestimos}">
+                <h3 th:text="${emprestimo.livro.titulo}"></h3>
+                <p class="detalhe">👤 <span th:text="${emprestimo.nomePessoa}"></span></p>
+                <p class="detalhe">📅 <span th:text="${#temporals.format(emprestimo.dataEmprestimo, 'dd/MM/yyyy')}"></span></p>
+
+                <div class="acoes">
+                    <a th:href="@{/emprestimos/{id}/editar(id=${emprestimo.id})}" class="w3-button w3-small btn-principal">Editar</a>
+                    <form th:action="@{/emprestimos/{id}/excluir(id=${emprestimo.id})}" method="post"
+                          onsubmit="return confirm('Registrar a devolução?')">
+                        <button type="submit" class="w3-button w3-small w3-orange">Devolvido</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="cartao vazio" th:if="${#lists.isEmpty(emprestimos)}">
+            <p>Nenhum empréstimo registrado.</p>
+        </div>
+    </main>
+</body>
+</html>

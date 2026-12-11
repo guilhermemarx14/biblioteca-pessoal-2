@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Autores')}"></head>
+<body>
+    <header th:replace="~{fragments :: cabecalho}"></header>
+
+    <main class="pagina">
+        <div th:replace="~{fragments :: mensagens}"></div>
+
+        <div class="pagina-titulo">
+            <h2>✍️ Autores</h2>
+        </div>
+
+        <form th:action="@{/autores}" method="post" class="cartao w3-margin-bottom" style="flex-direction: row; align-items: flex-end; gap: 12px; flex-wrap: wrap">
+            <div style="flex: 1; min-width: 220px">
+                <label for="nomeAutor"><b>Novo autor</b></label>
+                <input id="nomeAutor" name="nomeAutor" class="w3-input w3-border" style="border-radius: 8px" type="text" required>
+            </div>
+            <button type="submit" class="w3-button btn-principal">Cadastrar</button>
+        </form>
+
+        <div class="grade">
+            <div class="cartao" th:each="autor : ${autores}">
+                <h3 th:text="${autor.nomeAutor}"></h3>
+                <p class="detalhe" th:text="${autor.livros.size() + (autor.livros.size() == 1 ? ' livro' : ' livros')}"></p>
+                <div>
+                    <span class="etiqueta" th:each="livro : ${autor.livros}" th:text="${livro.titulo}"></span>
+                </div>
+
+                <div class="acoes">
+                    <a th:href="@{/autores/{id}/editar(id=${autor.id})}" class="w3-button w3-small btn-principal">Editar</a>
+                    <form th:action="@{/autores/{id}/excluir(id=${autor.id})}" method="post"
+                          onsubmit="return confirm('Excluir este autor?')">
+                        <button type="submit" class="w3-button w3-small w3-red">Excluir</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="cartao vazio" th:if="${#lists.isEmpty(autores)}">
+            <p>Nenhum autor cadastrado ainda.</p>
+        </div>
+    </main>
+</body>
+</html>

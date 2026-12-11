@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${titulo})}"></head>
+<body>
+    <header class="topo">
+        <div class="topo-conteudo">
+            <h1 th:text="${'📚 ' + titulo}">📚 Biblioteca Pessoal</h1>
+        </div>
+    </header>
+
+    <main class="pagina">
+        <div class="pagina-titulo">
+            <h2>O que você quer fazer?</h2>
+        </div>
+
+        <div class="grade">
+
+            <div class="cartao">
+                <h3>📖 Livros</h3>
+                <p class="detalhe">Consulte e gerencie os livros do seu catálogo.</p>
+                <div class="acoes">
+                    <a th:href="@{/livros}" class="w3-button btn-principal">Ver livros</a>
+                </div>
+            </div>
+
+            <div class="cartao">
+                <h3>✍️ Autores</h3>
+                <p class="detalhe">Veja os autores e os livros de cada um.</p>
+                <div class="acoes">
+                    <a th:href="@{/autores}" class="w3-button btn-principal">Ver autores</a>
+                </div>
+            </div>
+
+            <div class="cartao">
+                <h3>🤝 Empréstimos</h3>
+                <p class="detalhe">Acompanhe os livros emprestados e para quem.</p>
+                <div class="acoes">
+                    <a th:href="@{/emprestimos}" class="w3-button btn-principal">Ver empréstimos</a>
+                </div>
+            </div>
+
+        </div>
+    </main>
+</body>
+</html>
