@@ -28,7 +28,7 @@
                     </thead>
                     <tbody>
                         <tr th:each="livro : ${livros}">
-                            <td><strong th:text="${livro.titulo}"></strong></td>
+                            <td><a th:href="@{/livros/{id}(id=${livro.id})}"><strong th:text="${livro.titulo}"></strong></a></td>
                             <td th:text="${livro.isbn}"></td>
                             <td>
                                 <span class="etiqueta" th:each="autor : ${livro.autores}" th:text="${autor.nomeAutor}"></span>

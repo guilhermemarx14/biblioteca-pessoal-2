@@ -1,0 +1,97 @@
+package com.guilhermemarx14.biblioteca_pessoal_2.usecase;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.util.Map;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+class ConsultarGeminiUseCaseTest {
+
+	private static final String URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent";
+
+	private MockRestServiceServer servidor;
+	private ConsultarGeminiUseCase useCase;
+	private AnnotationConfigApplicationContext contexto;
+
+	@BeforeEach
+	void setUp() {
+		RestClient.Builder builder = RestClient.builder();
+		servidor = MockRestServiceServer.bindTo(builder).build();
+
+		contexto = new AnnotationConfigApplicationContext();
+		contexto.getEnvironment().getPropertySources().addFirst(new MapPropertySource("gemini-test",
+				Map.of("gemini.api-key", "chave-teste", "gemini.model", "gemini-test")));
+		contexto.getBeanFactory().registerSingleton("restClientBuilder", builder);
+		contexto.register(ConsultarGeminiUseCase.class);
+		contexto.refresh();
+		useCase = contexto.getBean(ConsultarGeminiUseCase.class);
+	}
+
+	@AfterEach
+	void tearDown() {
+		contexto.close();
+	}
+
+	@Test
+	void retornaTextoDaRespostaEEnviaPerguntaEChave() {
+		servidor.expect(requestTo(URL))
+				.andExpect(method(HttpMethod.POST))
+				.andExpect(header("x-goog-api-key", "chave-teste"))
+				.andExpect(content().json("{\"contents\":[{\"parts\":[{\"text\":\"Quem escreveu Dom Casmurro?\"}]}]}"))
+				.andRespond(withSuccess(
+						"{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Machado \"},{\"text\":\"de Assis\"}]}}]}",
+						MediaType.APPLICATION_JSON));
+
+		String resposta = useCase.executar("  Quem escreveu Dom Casmurro?  ");
+
+		assertThat(resposta).isEqualTo("Machado de Assis");
+		servidor.verify();
+	}
+
+	@Test
+	void lancaErroQuandoPerguntaVazia() {
+		assertThatThrownBy(() -> useCase.executar("  ")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> useCase.executar(null)).isInstanceOf(IllegalArgumentException.class);
+		servidor.verify();
+	}
+
+	@Test
+	void lancaErroQuandoChaveNaoConfigurada() {
+		ConsultarGeminiUseCase semChave = new ConsultarGeminiUseCase(RestClient.builder(), "", "gemini-test");
+
+		assertThatThrownBy(() -> semChave.executar("oi")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("gemini.api-key");
+	}
+
+	@Test
+	void lancaErroQuandoRespostaSemTexto() {
+		servidor.expect(requestTo(URL)).andRespond(withSuccess("{\"candidates\":[]}", MediaType.APPLICATION_JSON));
+
+		assertThatThrownBy(() -> useCase.executar("oi")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("não retornou");
+	}
+
+	@Test
+	void lancaErroQuandoApiFalha() {
+		servidor.expect(requestTo(URL)).andRespond(withServerError());
+
+		assertThatThrownBy(() -> useCase.executar("oi")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("Falha ao consultar o Gemini");
+	}
+}

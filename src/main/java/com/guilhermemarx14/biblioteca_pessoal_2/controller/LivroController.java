@@ -1,7 +1,11 @@
 package com.guilhermemarx14.biblioteca_pessoal_2.controller;
 
 import java.util.NoSuchElementException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,25 +13,59 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.guilhermemarx14.biblioteca_pessoal_2.form.LivroForm;
 import com.guilhermemarx14.biblioteca_pessoal_2.service.LivroService;
+import com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterSumarioLivroUseCase;
 
 @Controller
 @RequestMapping("/livros")
 public class LivroController {
 
 	private final LivroService livroService;
+	private final ObterSumarioLivroUseCase obterSumarioLivro;
 
-	public LivroController(LivroService livroService) {
+	public LivroController(LivroService livroService, ObterSumarioLivroUseCase obterSumarioLivro) {
 		this.livroService = livroService;
+		this.obterSumarioLivro = obterSumarioLivro;
 	}
 
 	@GetMapping
 	public String listar(Model model) {
 		model.addAttribute("livros", livroService.listar());
 		return "livros/lista";
+	}
+
+	@GetMapping("/{id}")
+	public String detalhar(@PathVariable Long id, Model model, RedirectAttributes redirect) {
+		try {
+			model.addAttribute("livro", livroService.buscar(id));
+			return "livros/detalhe";
+		} catch (NoSuchElementException e) {
+			redirect.addFlashAttribute("erro", e.getMessage());
+			return "redirect:/livros";
+		}
+	}
+
+	// O sumário é gerado em segundo plano (a chamada ao Gemini é lenta); a página consulta até ficar pronto
+	@GetMapping(value = "/{id}/sumario", produces = "text/plain;charset=UTF-8")
+	@ResponseBody
+	public ResponseEntity<String> sumario(@PathVariable Long id) {
+		try {
+			CompletableFuture<String> futuro = obterSumarioLivro.executarEmSegundoPlano(livroService.buscar(id));
+			if (!futuro.isDone()) {
+				return ResponseEntity.accepted().body("Gerando sumário...");
+			}
+			return ResponseEntity.ok(futuro.join());
+		} catch (NoSuchElementException e) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+		} catch (CompletionException e) {
+			return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(e.getCause().getMessage());
+		} catch (IllegalStateException e) {
+			return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(e.getMessage());
+		}
 	}
 
 	@GetMapping("/novo")

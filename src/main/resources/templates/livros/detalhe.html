@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${livro.titulo})}"></head>
+<body>
+    <header th:replace="~{fragments :: cabecalho}"></header>
+
+    <main class="pagina">
+        <div th:replace="~{fragments :: mensagens}"></div>
+
+        <div class="pagina-titulo">
+            <h2 th:text="'📖 ' + ${livro.titulo}">Livro</h2>
+            <div>
+                <a th:href="@{/livros}" class="w3-button w3-white w3-border">&larr; Livros</a>
+                <a th:href="@{/livros/{id}/editar(id=${livro.id})}" class="w3-button btn-principal">Editar</a>
+            </div>
+        </div>
+
+        <div class="cartao">
+            <p><strong>ISBN:</strong> <span th:text="${livro.isbn}"></span></p>
+            <p>
+                <strong>Autores:</strong>
+                <span class="etiqueta" th:each="autor : ${livro.autores}" th:text="${autor.nomeAutor}"></span>
+                <span th:if="${#lists.isEmpty(livro.autores)}">—</span>
+            </p>
+            <p>
+                <strong>Classificações:</strong>
+                <span class="etiqueta etiqueta-classificacao" th:each="c : ${livro.classificacoes}"
+                      th:text="${c.classificacao}"></span>
+                <span th:if="${#lists.isEmpty(livro.classificacoes)}">—</span>
+            </p>
+            <p>
+                <strong>Situação:</strong>
+                <span class="selo" th:classappend="${livro.lido} ? 'selo-lido' : 'selo-nao-lido'"
+                      th:text="${livro.lido ? '✔ Lido' : 'Não lido'}"></span>
+            </p>
+            <p><strong>Quantidade:</strong> <span class="selo selo-quantidade" th:text="${livro.quantidade}"></span></p>
+        </div>
+
+        <div class="cartao">
+            <h3>Sumário</h3>
+            <p id="sumario" style="white-space: pre-wrap" th:data-url="@{/livros/{id}/sumario(id=${livro.id})}">
+                Gerando sumário...
+            </p>
+        </div>
+    </main>
+
+    <script>
+        const sumario = document.getElementById('sumario');
+        function carregarSumario() {
+            fetch(sumario.dataset.url)
+                .then(resposta => resposta.text().then(texto => {
+                    if (resposta.status === 202) {
+                        setTimeout(carregarSumario, 2000);
+                    } else {
+                        sumario.textContent = resposta.ok ? texto : 'Não foi possível obter o sumário: ' + texto;
+                    }
+                }))
+                .catch(() => { sumario.textContent = 'Não foi possível obter o sumário.'; });
+        }
+        carregarSumario();
+    </script>
+</body>
+</html>

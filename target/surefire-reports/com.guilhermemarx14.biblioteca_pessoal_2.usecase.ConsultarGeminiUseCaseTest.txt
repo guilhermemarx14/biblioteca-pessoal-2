@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.guilhermemarx14.biblioteca_pessoal_2.usecase.ConsultarGeminiUseCaseTest
+-------------------------------------------------------------------------------
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.144 s -- in com.guilhermemarx14.biblioteca_pessoal_2.usecase.ConsultarGeminiUseCaseTest
