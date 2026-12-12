@@ -17,9 +17,7 @@ public class Utils {
 
         StringBuilder resultado = new StringBuilder(texto.length());
         boolean inicioDePalavra = true;
-        for (int i = 0; i < texto.length();) {
-            int caractere = texto.codePointAt(i);
-            i += Character.charCount(caractere);
+        for (int caractere : texto.codePoints().toArray()) {
             if (Character.isWhitespace(caractere) || Character.isSpaceChar(caractere)) {
                 resultado.appendCodePoint(caractere);
                 inicioDePalavra = true;

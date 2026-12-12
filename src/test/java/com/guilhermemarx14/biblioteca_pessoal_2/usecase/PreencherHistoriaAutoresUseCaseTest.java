@@ -83,6 +83,19 @@ class PreencherHistoriaAutoresUseCaseTest {
 	}
 
 	@Test
+	void falhaAoIniciarABuscaViraFalhaSemImpedirAsDemais() {
+		when(obterHistoria.buscarEmSegundoPlano("Machado de Assis"))
+				.thenThrow(new IllegalArgumentException("nome inválido"));
+		when(obterHistoria.buscarEmSegundoPlano("Clarice Lispector"))
+				.thenReturn(CompletableFuture.completedFuture("História 2"));
+
+		Obtidas obtidas = useCase.iniciar(List.of("Machado de Assis", "Clarice Lispector")).concluir();
+
+		assertThat(obtidas.falhas()).containsExactly("a história de Machado de Assis (nome inválido)");
+		assertThat(obtidas.historias()).containsOnlyKeys("clarice lispector");
+	}
+
+	@Test
 	void gravaAsHistoriasObtidasDosAutoresQueAindaNaoATem() {
 		Autor machado = autor(1L, "Machado de Assis");
 		Autor clarice = autor(2L, "Clarice Lispector");
