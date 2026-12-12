@@ -10,39 +10,63 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 import com.guilhermemarx14.biblioteca_pessoal_2.model.Livro;
+import com.guilhermemarx14.biblioteca_pessoal_2.service.LivroService;
 
 import jakarta.annotation.PreDestroy;
 
 @Component
 public class ObterSumarioLivroUseCase {
 
+	static final int LIMITE_CARACTERES = 450;
+
 	private final ConsultarGeminiUseCase consultarGemini;
+	private final LivroService livroService;
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-	// Chaveado pela pergunta: reaproveita sumários já pedidos e muda se título ou autores mudarem
+	// Busca mais recente de cada pergunta: enquanto em andamento é reaproveitada; depois de concluída, é substituída
 	private final Map<String, CompletableFuture<String>> sumarios = new ConcurrentHashMap<>();
 
-	public ObterSumarioLivroUseCase(ConsultarGeminiUseCase consultarGemini) {
+	public ObterSumarioLivroUseCase(ConsultarGeminiUseCase consultarGemini, LivroService livroService) {
 		this.consultarGemini = consultarGemini;
+		this.livroService = livroService;
 	}
 
 	public String executar(Livro livro) {
-		return consultarGemini.executar(montarPergunta(livro));
+		return limitar(consultarGemini.executar(montarPergunta(livro)));
 	}
 
 	/**
-	 * Inicia a consulta ao Gemini em segundo plano (ou devolve a já iniciada). A pergunta é montada na
-	 * thread chamadora, pois os autores do livro são carregados sob demanda. Falhas não ficam em cache.
+	 * Devolve o sumário já gravado no livro ou, se não houver, inicia a consulta ao Gemini em segundo plano (ou devolve
+	 * a já iniciada) e grava o resultado no livro ao terminar. Serve a quem não espera pelo resultado. A pergunta é
+	 * montada na thread chamadora, pois os autores do livro são carregados sob demanda.
 	 */
 	public CompletableFuture<String> executarEmSegundoPlano(Livro livro) {
+		return iniciar(livro, true);
+	}
+
+	/**
+	 * Como {@link #executarEmSegundoPlano}, mas sem gravar: quem espera o resultado deve gravá-lo na própria thread. O
+	 * banco tem uma única conexão, que a thread da requisição mantém enquanto aguarda; gravar de outra thread nesse
+	 * período trava até o tempo da conexão esgotar.
+	 */
+	public CompletableFuture<String> buscarEmSegundoPlano(Livro livro) {
+		return iniciar(livro, false);
+	}
+
+	private CompletableFuture<String> iniciar(Livro livro, boolean gravar) {
 		String pergunta = montarPergunta(livro);
-		return sumarios.computeIfAbsent(pergunta, p -> CompletableFuture.supplyAsync(() -> {
-			try {
-				return consultarGemini.executar(p);
-			} catch (RuntimeException e) {
-				sumarios.remove(p);
-				throw e;
-			}
-		}, executor));
+		if (livro.getSumario() != null && !livro.getSumario().isBlank()) {
+			return CompletableFuture.completedFuture(livro.getSumario());
+		}
+
+		Long id = livro.getId();
+		return sumarios.compute(pergunta + "|" + gravar, (chave, atual) -> atual != null && !atual.isDone() ? atual
+				: CompletableFuture.supplyAsync(() -> {
+					String sumario = limitar(consultarGemini.executar(pergunta));
+					if (gravar && id != null) {
+						livroService.salvarSumario(id, sumario);
+					}
+					return sumario;
+				}, executor));
 	}
 
 	@PreDestroy
@@ -64,8 +88,18 @@ public class ObterSumarioLivroUseCase {
 		if (!autores.isBlank()) {
 			pergunta.append(" de ").append(autores);
 		}
-		pergunta.append(". Responda apenas com o sumário.");
+		pergunta.append(". Responda apenas com o sumário, com no máximo ").append(LIMITE_CARACTERES)
+				.append(" caracteres.");
 
 		return pergunta.toString();
+	}
+
+	// O modelo pode ignorar o limite pedido na pergunta, então o texto também é cortado aqui
+	private String limitar(String sumario) {
+		String texto = sumario.strip();
+		if (texto.length() <= LIMITE_CARACTERES) {
+			return texto;
+		}
+		return texto.substring(0, LIMITE_CARACTERES - 1).stripTrailing() + "…";
 	}
 }

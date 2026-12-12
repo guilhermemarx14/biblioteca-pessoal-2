@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -19,19 +20,60 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.guilhermemarx14.biblioteca_pessoal_2.model.Livro;
 import com.guilhermemarx14.biblioteca_pessoal_2.service.LivroService;
+import com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterCapaLivroUseCase;
 import com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterSumarioLivroUseCase;
 
 class LivroControllerDetalheTest {
 
 	private LivroService livroService;
 	private ObterSumarioLivroUseCase obterSumario;
+	private ObterCapaLivroUseCase obterCapa;
 	private MockMvc mockMvc;
 
 	@BeforeEach
 	void setUp() {
 		livroService = mock(LivroService.class);
 		obterSumario = mock(ObterSumarioLivroUseCase.class);
-		mockMvc = MockMvcBuilders.standaloneSetup(new LivroController(livroService, obterSumario)).build();
+		obterCapa = mock(ObterCapaLivroUseCase.class);
+		mockMvc = MockMvcBuilders.standaloneSetup(new LivroController(livroService, obterSumario, obterCapa)).build();
+	}
+
+	@Test
+	void capaRetornaUrlQuandoPronta() throws Exception {
+		Livro livro = new Livro();
+		when(livroService.buscar(1L)).thenReturn(livro);
+		when(obterCapa.executarEmSegundoPlano(livro))
+				.thenReturn(CompletableFuture.completedFuture(Optional.of("https://archive.org/services/img/abc")));
+
+		mockMvc.perform(get("/livros/1/capa")).andExpect(status().isOk())
+				.andExpect(content().string("https://archive.org/services/img/abc"));
+	}
+
+	@Test
+	void capaRetornaAcceptedEnquantoBuscaNaoTermina() throws Exception {
+		when(livroService.buscar(1L)).thenReturn(new Livro());
+		when(obterCapa.executarEmSegundoPlano(any())).thenReturn(new CompletableFuture<>());
+
+		mockMvc.perform(get("/livros/1/capa")).andExpect(status().isAccepted());
+	}
+
+	@Test
+	void capaRetornaSemConteudoQuandoNaoEncontrada() throws Exception {
+		when(livroService.buscar(1L)).thenReturn(new Livro());
+		when(obterCapa.executarEmSegundoPlano(any()))
+				.thenReturn(CompletableFuture.completedFuture(Optional.empty()));
+
+		mockMvc.perform(get("/livros/1/capa")).andExpect(status().isNoContent());
+	}
+
+	@Test
+	void capaRetornaBadGatewayQuandoBuscaFalha() throws Exception {
+		when(livroService.buscar(1L)).thenReturn(new Livro());
+		when(obterCapa.executarEmSegundoPlano(any()))
+				.thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Falha no MCP")));
+
+		mockMvc.perform(get("/livros/1/capa")).andExpect(status().isBadGateway())
+				.andExpect(content().string("Falha no MCP"));
 	}
 
 	@Test

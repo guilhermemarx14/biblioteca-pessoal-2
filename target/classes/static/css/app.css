@@ -80,6 +80,58 @@ body {
     color: var(--cor-principal-escura);
 }
 
+.cartao.detalhe-livro {
+    flex-direction: row;
+    gap: 20px;
+    align-items: flex-start;
+}
+
+.capa {
+    width: 160px;
+    max-width: 35%;
+    border-radius: 6px;
+    box-shadow: var(--sombra);
+}
+
+.modal-carregando {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0, 0, 0, .45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-carregando[hidden] {
+    display: none;
+}
+
+.modal-carregando-caixa {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: var(--sombra-forte);
+    padding: 28px 36px;
+    text-align: center;
+    max-width: 360px;
+}
+
+.spinner {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 14px;
+    border: 5px solid #cfd8dc;
+    border-top-color: var(--cor-principal);
+    border-radius: 50%;
+    animation: girar 0.9s linear infinite;
+}
+
+@keyframes girar {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .cartao .detalhe {
     color: #607d8b;
     font-size: .9rem;

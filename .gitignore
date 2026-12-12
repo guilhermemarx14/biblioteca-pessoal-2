@@ -27,5 +27,5 @@ replay_pid*
 *.db
 
 # Configuração com a chave da API do Gemini
-src/main/resources/application.properties
 target/classes/application.properties
+src/main/resources/application.properties

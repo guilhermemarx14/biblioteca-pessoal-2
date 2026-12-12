@@ -3,6 +3,7 @@ package com.guilhermemarx14.biblioteca_pessoal_2.model;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -33,6 +34,12 @@ public class Livro {
 	private boolean lido;
 
 	private int quantidade = 1;
+
+	// URL da capa, obtida em segundo plano pelo servidor MCP Books
+	private String imagem;
+
+	@Column(length = 500)
+	private String sumario;
 
 	@ManyToMany
 	@JoinTable(name = "livro_autor",

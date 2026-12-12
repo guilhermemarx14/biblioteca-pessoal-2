@@ -18,6 +18,7 @@
 
     <div th:fragment="mensagens">
         <div th:if="${erro}" class="w3-panel w3-pale-red w3-leftbar w3-border-red mensagem"><p th:text="${erro}"></p></div>
+        <div th:if="${aviso}" class="w3-panel w3-pale-yellow w3-leftbar w3-border-yellow mensagem"><p th:text="${aviso}"></p></div>
         <div th:if="${sucesso}" class="w3-panel w3-pale-green w3-leftbar w3-border-green mensagem"><p th:text="${sucesso}"></p></div>
     </div>
 </body>

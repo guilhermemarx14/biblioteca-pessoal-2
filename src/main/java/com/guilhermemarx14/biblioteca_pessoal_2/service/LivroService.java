@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,13 +66,42 @@ public class LivroService {
 		validar(dados);
 		validarIsbnDisponivel(dados.getIsbn(), id);
 		Livro livro = buscar(id);
+		boolean mudouIdentificacao = !Objects.equals(livro.getIsbn(), dados.getIsbn())
+				|| !Objects.equals(livro.getTitulo(), dados.getTitulo())
+				|| !nomes(livro.getAutores()).equals(nomesLimpos(nomesAutores));
 		livro.setIsbn(dados.getIsbn());
 		livro.setTitulo(dados.getTitulo());
 		livro.setLido(dados.isLido());
 		livro.setQuantidade(dados.getQuantidade());
 		livro.setAutores(resolverAutores(nomesAutores));
 		livro.setClassificacoes(resolverClassificacoes(nomesClassificacoes));
+		// Imagem e sumário descrevem o livro anterior; serão gerados de novo
+		if (mudouIdentificacao) {
+			livro.setImagem(null);
+			livro.setSumario(null);
+		}
 		return livro;
+	}
+
+	public void salvarSumario(Long id, String sumario) {
+		buscar(id).setSumario(sumario);
+	}
+
+	public void salvarImagem(Long id, String imagem) {
+		buscar(id).setImagem(imagem);
+	}
+
+	private Set<String> nomes(Collection<Autor> autores) {
+		return autores.stream().map(autor -> autor.getNomeAutor().toLowerCase(Locale.ROOT))
+				.collect(Collectors.toSet());
+	}
+
+	private Set<String> nomesLimpos(Collection<String> nomes) {
+		if (nomes == null) {
+			return Set.of();
+		}
+		return nomes.stream().filter(nome -> nome != null && !nome.isBlank())
+				.map(nome -> nome.strip().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
 	}
 
 	public void excluir(Long id) {

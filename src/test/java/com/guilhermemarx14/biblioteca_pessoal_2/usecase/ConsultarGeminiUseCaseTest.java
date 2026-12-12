@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.Map;
@@ -17,7 +18,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -62,6 +65,46 @@ class ConsultarGeminiUseCaseTest {
 
 		assertThat(resposta).isEqualTo("Machado de Assis");
 		servidor.verify();
+	}
+
+	@Test
+	void enviaNivelDeRaciocinioQuandoConfigurado() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase rapido = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", " LOW ");
+		mock.expect(requestTo(URL))
+				.andExpect(content().json("{\"generationConfig\":{\"thinkingConfig\":{\"thinkingLevel\":\"low\"}}}"))
+				.andRespond(withSuccess("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}",
+						MediaType.APPLICATION_JSON));
+
+		assertThat(rapido.executar("oi")).isEqualTo("ok");
+		mock.verify();
+	}
+
+	@Test
+	void tentaDeNovoQuandoGeminiEstaComDemandaAlta() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase comRetentativa = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0);
+		mock.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+		mock.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		mock.expect(requestTo(URL)).andRespond(withSuccess(
+				"{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}", MediaType.APPLICATION_JSON));
+
+		assertThat(comRetentativa.executar("oi")).isEqualTo("ok");
+		mock.verify();
+	}
+
+	@Test
+	void desistePoisTresTentativasComDemandaAlta() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase comRetentativa = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0);
+		mock.expect(ExpectedCount.times(3), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+		assertThatThrownBy(() -> comRetentativa.executar("oi")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("Falha ao consultar o Gemini");
+		mock.verify();
 	}
 
 	@Test
