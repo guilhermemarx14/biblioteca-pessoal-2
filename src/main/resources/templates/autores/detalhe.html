@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${autor.nomeAutor})}"></head>
+<body>
+    <header th:replace="~{fragments :: cabecalho}"></header>
+
+    <main class="pagina">
+        <div th:replace="~{fragments :: mensagens}"></div>
+
+        <div class="pagina-titulo">
+            <h2 th:text="'✍️ ' + ${@formato.capitalizar(autor.nomeAutor)}">Autor</h2>
+            <div>
+                <a th:href="@{/autores}" class="w3-button w3-white w3-border">&larr; Autores</a>
+                <a th:href="@{/autores/{id}/editar(id=${autor.id})}" class="w3-button btn-principal">Editar</a>
+            </div>
+        </div>
+
+        <div class="cartao">
+            <h3>História</h3>
+            <p th:if="${historia != null}" th:text="${historia}" style="white-space: pre-wrap"></p>
+            <p th:if="${historia == null}">Não foi encontrada história para este autor.</p>
+        </div>
+
+        <div class="cartao w3-margin-top" th:if="${!#lists.isEmpty(autor.livros)}">
+            <h3>Livros</h3>
+            <div>
+                <a class="etiqueta" th:each="livro : ${autor.livros}" th:href="@{/livros/{id}(id=${livro.id})}"
+                   th:text="${@formato.capitalizar(livro.titulo)}"></a>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

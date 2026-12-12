@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterSumarioLivroUseCaseTest
--------------------------------------------------------------------------------
-Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.057 s -- in com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterSumarioLivroUseCaseTest

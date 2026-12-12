@@ -12,9 +12,11 @@
             <a th:href="@{/livros/novo}" class="w3-button btn-principal">+ Novo livro</a>
         </div>
 
+        <div th:replace="~{fragments :: barraBusca('tabela-livros', 'Título, ISBN, autor ou classificação')}"></div>
+
         <div class="cartao tabela-cartao">
             <div class="w3-responsive">
-                <table class="tabela">
+                <table class="tabela" id="tabela-livros">
                     <thead>
                         <tr>
                             <th>Título</th>
@@ -27,15 +29,15 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr th:each="livro : ${livros}">
-                            <td><a th:href="@{/livros/{id}(id=${livro.id})}"><strong th:text="${livro.titulo}"></strong></a></td>
+                        <tr th:each="livro : ${livros}" data-linha>
+                            <td><a th:href="@{/livros/{id}(id=${livro.id})}"><strong th:text="${@formato.capitalizar(livro.titulo)}"></strong></a></td>
                             <td th:text="${livro.isbn}"></td>
                             <td>
-                                <span class="etiqueta" th:each="autor : ${livro.autores}" th:text="${autor.nomeAutor}"></span>
+                                <span class="etiqueta" th:each="autor : ${livro.autores}" th:text="${@formato.capitalizar(autor.nomeAutor)}"></span>
                             </td>
                             <td>
                                 <span class="etiqueta etiqueta-classificacao" th:each="c : ${livro.classificacoes}"
-                                      th:text="${c.classificacao}"></span>
+                                      th:text="${@formato.capitalizar(c.classificacao)}"></span>
                             </td>
                             <td>
                                 <span class="selo" th:classappend="${livro.lido} ? 'selo-lido' : 'selo-nao-lido'"
@@ -52,6 +54,9 @@
                         </tr>
                         <tr th:if="${#lists.isEmpty(livros)}">
                             <td colspan="7" class="vazio">Nenhum livro cadastrado ainda.</td>
+                        </tr>
+                        <tr class="sem-resultados" hidden>
+                            <td colspan="7" class="vazio">Nenhum livro encontrado para a busca.</td>
                         </tr>
                     </tbody>
                 </table>

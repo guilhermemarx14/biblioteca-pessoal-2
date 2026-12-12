@@ -1,5 +1,6 @@
 package com.guilhermemarx14.biblioteca_pessoal_2.usecase;
 
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
@@ -11,8 +12,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -24,9 +28,9 @@ import com.guilhermemarx14.biblioteca_pessoal_2.service.LivroService;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Obtém a URL da imagem da capa de um livro pelo servidor MCP Books. O servidor devolve registros do Internet
- * Archive, cujo identificador dá acesso à imagem de capa em /services/img. Se o servidor MCP não puder ser executado
- * ou não achar nada, a busca é feita diretamente na API do Internet Archive.
+ * Obtém a URL da imagem da capa de um livro. Tenta, nesta ordem: o servidor MCP Books (registros do Internet
+ * Archive), o Open Library e a busca direta no Internet Archive. Do Archive só se aceita uma imagem que seja capa de
+ * verdade, e não o ícone genérico que ele devolve para itens sem capa.
  */
 @Component
 public class ObterCapaLivroUseCase {
@@ -34,12 +38,18 @@ public class ObterCapaLivroUseCase {
 	private static final String FONTE = "archive";
 	private static final String URL_ARCHIVE = "https://archive.org";
 	private static final String URL_CAPA = URL_ARCHIVE + "/services/img/";
+	private static final String URL_OPEN_LIBRARY = "https://openlibrary.org/search.json";
+	private static final String URL_CAPA_OPEN_LIBRARY = "https://covers.openlibrary.org/b/id/";
+	private static final String USER_AGENT = "biblioteca-pessoal/1.0";
+	private static final int MAXIMO_CANDIDATOS = 3;
+	private static final int TAMANHO_MINIMO_CAPA = 3000;
 
 	private final ClienteMcpBooks clienteMcpBooks;
 	private final LivroService livroService;
-	private final RestClient archive;
+	private final RestClient http;
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-	// Busca mais recente de cada consulta: enquanto em andamento é reaproveitada; depois de concluída, é substituída
+	// Busca mais recente de cada consulta: enquanto em andamento é reaproveitada. Concluída, a da página (que grava) é
+	// entregue uma vez e liberada; a de quem espera o resultado é substituída por uma nova
 	private final Map<Chave, CompletableFuture<Optional<String>>> capas = new ConcurrentHashMap<>();
 
 	@Autowired
@@ -51,7 +61,7 @@ public class ObterCapaLivroUseCase {
 			RestClient.Builder restClientBuilder) {
 		this.clienteMcpBooks = clienteMcpBooks;
 		this.livroService = livroService;
-		this.archive = restClientBuilder.baseUrl(URL_ARCHIVE).build();
+		this.http = restClientBuilder.build();
 	}
 
 	/** Dados do livro usados na busca. */
@@ -96,14 +106,25 @@ public class ObterCapaLivroUseCase {
 		}
 
 		Long id = livro.getId();
-		return capas.compute(new Chave(consulta, gravar), (chave, atual) -> atual != null && !atual.isDone() ? atual
-				: CompletableFuture.supplyAsync(() -> {
-					Optional<String> capa = buscar(consulta);
-					if (gravar && id != null) {
-						capa.ifPresent(url -> livroService.salvarImagem(id, url));
-					}
-					return capa;
-				}, executor));
+		@SuppressWarnings("unchecked")
+		CompletableFuture<Optional<String>>[] entregue = new CompletableFuture[1];
+		capas.compute(new Chave(consulta, gravar), (chave, atual) -> {
+			if (atual != null && (!atual.isDone() || gravar)) {
+				entregue[0] = atual;
+				// Concluída é entregue uma única vez (a página para de consultar ao recebê-la); a visita seguinte
+				// busca de novo. Sem isso, cada consulta da página iniciaria uma nova busca e nunca terminaria.
+				return atual.isDone() ? null : atual;
+			}
+			entregue[0] = CompletableFuture.supplyAsync(() -> {
+				Optional<String> capa = buscar(consulta);
+				if (gravar && id != null) {
+					capa.ifPresent(url -> livroService.salvarImagem(id, url));
+				}
+				return capa;
+			}, executor);
+			return entregue[0];
+		});
+		return entregue[0];
 	}
 
 	@PreDestroy
@@ -128,8 +149,11 @@ public class ObterCapaLivroUseCase {
 		try {
 			capa = buscarPeloMcp(consulta);
 		} catch (IllegalStateException e) {
-			// O servidor MCP depende do Node na máquina; sem ele, consulta-se a mesma fonte diretamente
+			// O servidor MCP depende do Node na máquina; sem ele, consultam-se as fontes diretamente
 			capa = Optional.empty();
+		}
+		if (capa.isEmpty()) {
+			capa = buscarNoOpenLibrary(consulta);
 		}
 		return capa.isPresent() ? capa : buscarDiretoNoArchive(consulta);
 	}
@@ -141,17 +165,56 @@ public class ObterCapaLivroUseCase {
 		if (!(resposta.get("rows") instanceof List<?> linhas)) {
 			return Optional.empty();
 		}
-		return linhas.stream()
+		return primeiraCapaReal(linhas.stream()
 				.filter(Map.class::isInstance)
 				.map(linha -> (Map<?, ?>) linha)
 				.filter(linha -> linha.get("source") == null || FONTE.equals(linha.get("source")))
 				.filter(linha -> tituloConfere(consulta.titulo(), linha.get("title")))
-				.map(linha -> linha.get("identifier"))
-				.filter(String.class::isInstance)
-				.map(identificador -> (String) identificador)
-				.filter(identificador -> !identificador.isBlank())
-				.findFirst()
-				.map(this::urlDaCapa);
+				.map(linha -> linha.get("identifier")));
+	}
+
+	// O Open Library tem capas de edições comerciais; o cover_i só existe quando há capa de verdade
+	private Optional<String> buscarNoOpenLibrary(Consulta consulta) {
+		try {
+			if (consulta.isbn().length() == 10 || consulta.isbn().length() == 13) {
+				Optional<String> porIsbn = capaDoOpenLibrary(
+						URL_OPEN_LIBRARY + "?isbn={isbn}&fields=title,cover_i&limit=5", null, consulta.isbn());
+				if (porIsbn.isPresent()) {
+					return porIsbn;
+				}
+			}
+			String titulo = consulta.titulo().split("[:–—]")[0].strip();
+			if (consulta.autores().isEmpty()) {
+				return capaDoOpenLibrary(URL_OPEN_LIBRARY + "?title={titulo}&fields=title,cover_i&limit=10",
+						consulta.titulo(), titulo);
+			}
+			return capaDoOpenLibrary(
+					URL_OPEN_LIBRARY + "?title={titulo}&author={autor}&fields=title,cover_i&limit=10",
+					consulta.titulo(), titulo, String.join(" ", consulta.autores()));
+		} catch (RestClientException e) {
+			// Sem o Open Library, ainda resta o Internet Archive
+			return Optional.empty();
+		}
+	}
+
+	// Com tituloLivro nulo (busca por ISBN) não se confere o título: o ISBN já identifica o livro
+	private Optional<String> capaDoOpenLibrary(String url, String tituloLivro, Object... parametros) {
+		Map<?, ?> resposta = http.get()
+				.uri(url, parametros)
+				.header(HttpHeaders.USER_AGENT, USER_AGENT)
+				.retrieve()
+				.body(Map.class);
+		if (resposta == null || !(resposta.get("docs") instanceof List<?> documentos)) {
+			return Optional.empty();
+		}
+		return documentos.stream()
+				.filter(Map.class::isInstance)
+				.map(documento -> (Map<?, ?>) documento)
+				.filter(documento -> tituloLivro == null || tituloConfere(tituloLivro, documento.get("title")))
+				.map(documento -> documento.get("cover_i"))
+				.filter(Number.class::isInstance)
+				.map(id -> URL_CAPA_OPEN_LIBRARY + ((Number) id).longValue() + "-L.jpg")
+				.findFirst();
 	}
 
 	private Optional<String> buscarDiretoNoArchive(Consulta consulta) {
@@ -184,9 +247,9 @@ public class ObterCapaLivroUseCase {
 	private Optional<String> pesquisarNoArchive(String criterio, String titulo, boolean exigirTitulo) {
 		Map<?, ?> resposta;
 		try {
-			resposta = archive.get()
-					.uri("/advancedsearch.php?q={q}&fl={fl}&rows=10&output=json", criterio + " AND mediatype:texts",
-							"identifier,title")
+			resposta = http.get()
+					.uri(URL_ARCHIVE + "/advancedsearch.php?q={q}&fl={fl}&rows=10&output=json",
+							criterio + " AND mediatype:texts", "identifier,title")
 					.retrieve()
 					.body(Map.class);
 		} catch (RestClientException e) {
@@ -197,16 +260,36 @@ public class ObterCapaLivroUseCase {
 				|| !(corpo.get("docs") instanceof List<?> documentos)) {
 			return Optional.empty();
 		}
-		return documentos.stream()
+		return primeiraCapaReal(documentos.stream()
 				.filter(Map.class::isInstance)
 				.map(documento -> (Map<?, ?>) documento)
 				.filter(documento -> !exigirTitulo || tituloConfere(titulo, documento.get("title")))
-				.map(documento -> documento.get("identifier"))
+				.map(documento -> documento.get("identifier")));
+	}
+
+	private Optional<String> primeiraCapaReal(Stream<?> identificadores) {
+		return identificadores
 				.filter(String.class::isInstance)
 				.map(identificador -> (String) identificador)
 				.filter(identificador -> !identificador.isBlank())
-				.findFirst()
-				.map(this::urlDaCapa);
+				.limit(MAXIMO_CANDIDATOS)
+				.map(this::urlDaCapa)
+				.filter(this::capaReal)
+				.findFirst();
+	}
+
+	// Para itens sem capa o Archive devolve um ícone genérico pequeno (cerca de 1,4 KB) em vez de um erro
+	private boolean capaReal(String url) {
+		try {
+			ResponseEntity<byte[]> imagem = http.get().uri(URI.create(url)).retrieve().toEntity(byte[].class);
+			if (imagem.getStatusCode().is3xxRedirection()) {
+				return true;
+			}
+			return imagem.getStatusCode().is2xxSuccessful() && imagem.getBody() != null
+					&& imagem.getBody().length >= TAMANHO_MINIMO_CAPA;
+		} catch (RestClientException e) {
+			return false;
+		}
 	}
 
 	// O Archive pode devolver o título como texto ou como lista de textos

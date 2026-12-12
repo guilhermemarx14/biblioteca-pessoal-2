@@ -87,12 +87,98 @@ class ConsultarGeminiUseCaseTest {
 		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
 		ConsultarGeminiUseCase comRetentativa = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0);
 		mock.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-		mock.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		mock.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 		mock.expect(requestTo(URL)).andRespond(withSuccess(
 				"{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}", MediaType.APPLICATION_JSON));
 
 		assertThat(comRetentativa.executar("oi")).isEqualTo("ok");
 		mock.verify();
+	}
+
+	@Test
+	void trocaParaOModeloDeReservaQuandoACotaDoPrincipalAcaba() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase comReserva = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0,
+				"modelo-reserva");
+		mock.expect(ExpectedCount.once(), requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		mock.expect(ExpectedCount.once(), requestTo(
+				"https://generativelanguage.googleapis.com/v1beta/models/modelo-reserva:generateContent"))
+				.andRespond(withSuccess("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}",
+						MediaType.APPLICATION_JSON));
+
+		assertThat(comReserva.executar("oi")).isEqualTo("ok");
+		mock.verify();
+	}
+
+	@Test
+	void modeloEscolhidoSemCotaTentaOPrincipalDepoisAReserva() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase comReserva = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0,
+				"modelo-reserva");
+		String base = "https://generativelanguage.googleapis.com/v1beta/models/";
+		mock.expect(ExpectedCount.once(), requestTo(base + "modelo-leve:generateContent"))
+				.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		mock.expect(ExpectedCount.once(), requestTo(base + "gemini-test:generateContent"))
+				.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		mock.expect(ExpectedCount.once(), requestTo(base + "modelo-reserva:generateContent"))
+				.andRespond(withSuccess("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}",
+						MediaType.APPLICATION_JSON));
+
+		assertThat(comReserva.executar("oi", "modelo-leve")).isEqualTo("ok");
+		mock.verify();
+	}
+
+	@Test
+	void naoTrocaDeModeloQuandoAFalhaNaoEDeCota() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase comReserva = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0,
+				"modelo-reserva");
+		mock.expect(ExpectedCount.once(), requestTo(URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+		assertThatThrownBy(() -> comReserva.executar("oi")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("Falha ao consultar o Gemini");
+		mock.verify();
+	}
+
+	@Test
+	void informaTodosOsModelosTentadosQuandoNenhumTemCota() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase comReserva = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0,
+				"modelo-reserva");
+		mock.expect(ExpectedCount.times(2), requestTo(org.hamcrest.Matchers.startsWith(
+				"https://generativelanguage.googleapis.com/v1beta/models/")))
+				.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		assertThatThrownBy(() -> comReserva.executar("oi")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("Cota de uso do Gemini esgotada para os modelos gemini-test e modelo-reserva");
+		mock.verify();
+	}
+
+	@Test
+	void naoRepeteQuandoACotaEstaEsgotada() {
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+		ConsultarGeminiUseCase comRetentativa = new ConsultarGeminiUseCase(builder, "chave-teste", "gemini-test", "", 0);
+		mock.expect(ExpectedCount.once(), requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+		assertThatThrownBy(() -> comRetentativa.executar("oi")).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("Cota de uso do Gemini esgotada para o modelo gemini-test");
+		mock.verify();
+	}
+
+	@Test
+	void usaOModeloInformadoNaChamada() {
+		servidor.expect(requestTo(
+				"https://generativelanguage.googleapis.com/v1beta/models/outro-modelo:generateContent"))
+				.andRespond(withSuccess("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}]}",
+						MediaType.APPLICATION_JSON));
+
+		assertThat(useCase.executar("oi", "outro-modelo")).isEqualTo("ok");
+		servidor.verify();
 	}
 
 	@Test

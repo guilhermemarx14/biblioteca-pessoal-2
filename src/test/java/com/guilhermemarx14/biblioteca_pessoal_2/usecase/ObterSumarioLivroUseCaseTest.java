@@ -117,6 +117,9 @@ class ObterSumarioLivroUseCaseTest {
 		liberar.countDown();
 		assertThatThrownBy(() -> emAndamento.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(IllegalStateException.class);
 
+		// A falha é entregue uma vez à página (sem nova chamada ao Gemini); só a consulta seguinte tenta de novo
+		assertThat(useCase.executarEmSegundoPlano(livro)).isSameAs(emAndamento);
+		verify(gemini, times(1)).executar(anyString());
 		assertThat(useCase.executarEmSegundoPlano(livro).get(5, TimeUnit.SECONDS)).isEqualTo("ok");
 		verify(gemini, times(2)).executar(anyString());
 	}

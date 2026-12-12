@@ -14,8 +14,8 @@
 
         <div class="grade">
             <div class="cartao" th:each="emprestimo : ${emprestimos}">
-                <h3 th:text="${emprestimo.livro.titulo}"></h3>
-                <p class="detalhe">👤 <span th:text="${emprestimo.nomePessoa}"></span></p>
+                <h3 th:text="${@formato.capitalizar(emprestimo.livro.titulo)}"></h3>
+                <p class="detalhe">👤 <span th:text="${@formato.capitalizar(emprestimo.nomePessoa)}"></span></p>
                 <p class="detalhe">📅 <span th:text="${#temporals.format(emprestimo.dataEmprestimo, 'dd/MM/yyyy')}"></span></p>
 
                 <div class="acoes">

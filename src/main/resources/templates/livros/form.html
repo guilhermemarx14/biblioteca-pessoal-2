@@ -9,10 +9,10 @@
 
         <div class="formulario">
             <div class="pagina-titulo">
-                <h2 th:text="${tituloPagina}">Livro</h2>
+                <h2 th:text="${@formato.capitalizar(tituloPagina)}">Livro</h2>
             </div>
 
-            <form th:action="@{${acao}}" th:object="${form}" method="post" class="cartao">
+            <form th:action="@{${acao}}" th:object="${form}" method="post" class="cartao" data-carregando>
                 <p>
                     <label for="isbn">ISBN</label>
                     <input id="isbn" class="w3-input w3-border" type="text" th:field="*{isbn}" required>
@@ -45,26 +45,6 @@
         </div>
     </main>
 
-    <div id="carregando" class="modal-carregando" role="alertdialog" aria-modal="true" aria-live="polite" hidden>
-        <div class="modal-carregando-caixa">
-            <div class="spinner"></div>
-            <p><strong>Salvando o livro...</strong></p>
-            <p class="detalhe">Buscando a imagem e o sumário. Isso pode levar alguns segundos.</p>
-        </div>
-    </div>
-
-    <script>
-        const modal = document.getElementById('carregando');
-        const formulario = document.querySelector('form');
-        formulario.addEventListener('submit', () => {
-            modal.hidden = false;
-            formulario.querySelector('button[type=submit]').disabled = true;
-        });
-        // Ao voltar pelo histórico o navegador pode restaurar a página com o modal aberto
-        window.addEventListener('pageshow', () => {
-            modal.hidden = true;
-            formulario.querySelector('button[type=submit]').disabled = false;
-        });
-    </script>
+    <div th:replace="~{fragments :: modalCarregando('Buscando as informações do livro...', 'Obtendo a imagem, o sumário e a história dos autores antes de salvar. Isso pode levar alguns segundos.')}"></div>
 </body>
 </html>

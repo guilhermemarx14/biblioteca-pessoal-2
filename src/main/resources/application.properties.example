@@ -1,0 +1,41 @@
+spring.application.name=biblioteca-pessoal-2
+
+# Abre o navegador ao terminar de subir (use false para desativar)
+app.abrir-navegador=true
+
+# Encerra a aplicação quando todas as páginas do navegador são fechadas (inativo com o devtools)
+app.encerrar-ao-fechar=true
+app.encerrar-tolerancia-segundos=5
+
+# Chave da API do Gemini: definida em gemini.api-key (no fim deste arquivo)
+gemini.model=gemini-3.8-flash
+# Modelo da história dos autores: cada modelo tem a sua cota diária no Gemini, assim ela não consome a do sumário
+gemini.model-historia=gemini-3.1-flash-lite
+# Modelo de reserva: usado quando a cota diária de um modelo acaba, para a consulta não falhar
+gemini.model-reserva=gemini-3.1-flash-lite
+# Nível de raciocínio do modelo (minimal, low, medium, high). Menor = resposta mais rápida; vazio usa o padrão do modelo
+gemini.thinking-level=low
+
+# Servidor MCP Books (capas de livros): requer Node 24+ instalado
+mcp.books.comando=npx -y mcp-books
+mcp.books.timeout-segundos=90
+
+spring.datasource.url=jdbc:sqlite:biblioteca.db?foreign_keys=on
+spring.datasource.driver-class-name=org.sqlite.JDBC
+# SQLite permite apenas um escritor por vez
+spring.datasource.hikari.maximum-pool-size=1
+
+spring.jpa.hibernate.ddl-auto=none
+spring.jpa.properties.hibernate.dialect=org.hibernate.community.dialect.SQLiteDialect
+
+spring.thymeleaf.prefix=classpath:/templates/
+spring.thymeleaf.suffix=.html
+spring.thymeleaf.encoding=UTF-8
+spring.thymeleaf.mode=HTML
+spring.thymeleaf.cache=false
+
+spring.flyway.enabled=true
+spring.flyway.locations=classpath:db/migration
+
+gemini.api-key=COLE_AQUI_SUA_CHAVE_DO_GEMINI
+gemini.thinking-level=low

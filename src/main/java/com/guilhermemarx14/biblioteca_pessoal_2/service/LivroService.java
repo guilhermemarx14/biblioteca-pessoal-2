@@ -52,6 +52,43 @@ public class LivroService {
 				.orElseThrow(() -> new NoSuchElementException("Livro não encontrado: " + id));
 	}
 
+	/** Valida o cadastro antes das buscas demoradas, para não buscar à toa um livro que seria recusado. */
+	@Transactional(readOnly = true)
+	public void validarCadastro(Livro dados) {
+		validar(dados);
+		validarIsbnDisponivel(dados.getIsbn(), null);
+	}
+
+	/** Valida a atualização antes das buscas demoradas. */
+	@Transactional(readOnly = true)
+	public void validarAtualizacao(Long id, Livro dados) {
+		buscar(id);
+		validar(dados);
+		validarIsbnDisponivel(dados.getIsbn(), id);
+	}
+
+	/**
+	 * Livro ainda não gravado, com título, ISBN e autores do formulário, usado nas buscas de imagem, sumário e história
+	 * antes de salvar. Em uma atualização que não mudou a identificação do livro, mantém a imagem e o sumário já
+	 * gravados, que não precisam ser buscados de novo. Os dados devem já ter sido validados.
+	 */
+	@Transactional(readOnly = true)
+	public Livro rascunho(Long id, Livro dados, Collection<String> nomesAutores) {
+		Livro rascunho = new Livro();
+		rascunho.setIsbn(dados.getIsbn());
+		rascunho.setTitulo(dados.getTitulo());
+		nomesDistintos(nomesAutores).forEach(nome -> rascunho.getAutores().add(new Autor(nome)));
+		if (id != null) {
+			Livro atual = buscar(id);
+			if (!identificacaoMudou(atual, dados, nomesAutores)) {
+				rascunho.setImagem(atual.getImagem());
+				rascunho.setSumario(atual.getSumario());
+			}
+		}
+		return rascunho;
+	}
+
+	/** Grava o livro com a imagem e o sumário que já vierem em {@code livro}. */
 	public Livro cadastrar(Livro livro, Collection<String> nomesAutores, Collection<String> nomesClassificacoes) {
 		validar(livro);
 		validarIsbnDisponivel(livro.getIsbn(), null);
@@ -61,25 +98,27 @@ public class LivroService {
 		return livroRepository.save(livro);
 	}
 
+	/**
+	 * Atualiza o livro. A imagem e o sumário de {@code dados}, quando informados, substituem os gravados; sem eles, são
+	 * mantidos, a não ser que título, ISBN ou autores tenham mudado, caso em que descreveriam outro livro.
+	 */
 	public Livro atualizar(Long id, Livro dados, Collection<String> nomesAutores,
 			Collection<String> nomesClassificacoes) {
 		validar(dados);
 		validarIsbnDisponivel(dados.getIsbn(), id);
 		Livro livro = buscar(id);
-		boolean mudouIdentificacao = !Objects.equals(livro.getIsbn(), dados.getIsbn())
-				|| !Objects.equals(livro.getTitulo(), dados.getTitulo())
-				|| !nomes(livro.getAutores()).equals(nomesLimpos(nomesAutores));
+		boolean mudouIdentificacao = identificacaoMudou(livro, dados, nomesAutores);
+		String imagem = dados.getImagem() != null ? dados.getImagem() : mudouIdentificacao ? null : livro.getImagem();
+		String sumario = dados.getSumario() != null ? dados.getSumario()
+				: mudouIdentificacao ? null : livro.getSumario();
 		livro.setIsbn(dados.getIsbn());
 		livro.setTitulo(dados.getTitulo());
 		livro.setLido(dados.isLido());
 		livro.setQuantidade(dados.getQuantidade());
 		livro.setAutores(resolverAutores(nomesAutores));
 		livro.setClassificacoes(resolverClassificacoes(nomesClassificacoes));
-		// Imagem e sumário descrevem o livro anterior; serão gerados de novo
-		if (mudouIdentificacao) {
-			livro.setImagem(null);
-			livro.setSumario(null);
-		}
+		livro.setImagem(imagem);
+		livro.setSumario(sumario);
 		return livro;
 	}
 
@@ -91,17 +130,32 @@ public class LivroService {
 		buscar(id).setImagem(imagem);
 	}
 
+	private boolean identificacaoMudou(Livro livro, Livro dados, Collection<String> nomesAutores) {
+		return !Objects.equals(livro.getIsbn(), dados.getIsbn())
+				|| !Objects.equals(livro.getTitulo(), dados.getTitulo())
+				|| !nomes(livro.getAutores()).equals(nomesLimpos(nomesAutores));
+	}
+
 	private Set<String> nomes(Collection<Autor> autores) {
 		return autores.stream().map(autor -> autor.getNomeAutor().toLowerCase(Locale.ROOT))
 				.collect(Collectors.toSet());
 	}
 
 	private Set<String> nomesLimpos(Collection<String> nomes) {
-		if (nomes == null) {
-			return Set.of();
+		return nomesDistintos(nomes).stream().map(nome -> nome.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+	}
+
+	// Sem nomes em branco nem repetidos (ignorando maiúsculas), na ordem informada
+	private List<String> nomesDistintos(Collection<String> nomes) {
+		Map<String, String> distintos = new LinkedHashMap<>();
+		if (nomes != null) {
+			for (String nome : nomes) {
+				if (nome != null && !nome.isBlank()) {
+					distintos.putIfAbsent(nome.strip().toLowerCase(Locale.ROOT), nome.strip());
+				}
+			}
 		}
-		return nomes.stream().filter(nome -> nome != null && !nome.isBlank())
-				.map(nome -> nome.strip().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+		return List.copyOf(distintos.values());
 	}
 
 	public void excluir(Long id) {

@@ -3,10 +3,12 @@
 <head th:fragment="head(titulo)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="${titulo}">Biblioteca Pessoal</title>
+    <title th:text="${@formato.capitalizar(titulo)}">Biblioteca Pessoal</title>
     <link rel="stylesheet" href="https://www.w3schools.com/w3css/5/w3.css">
     <link rel="stylesheet" th:href="@{/css/app.css}">
     <script th:src="@{/js/encerramento.js}" defer></script>
+    <script th:src="@{/js/carregando.js}" defer></script>
+    <script th:src="@{/js/filtro-tabela.js}" defer></script>
 </head>
 <body>
     <header th:fragment="cabecalho" class="topo">
@@ -15,6 +17,22 @@
             <a th:href="@{/}" class="w3-button w3-white w3-border">&larr; Página inicial</a>
         </div>
     </header>
+
+    <div th:fragment="barraBusca(idTabela, placeholder)" class="cartao w3-margin-bottom barra-busca">
+        <label th:for="|busca-${idTabela}|"><b>🔍 Buscar</b></label>
+        <input th:id="|busca-${idTabela}|" type="search" class="w3-input w3-border" autocomplete="off"
+               th:placeholder="${placeholder}" th:data-filtro-tabela="${idTabela}">
+        <span class="detalhe" th:data-contador="${idTabela}"></span>
+    </div>
+
+    <div th:fragment="modalCarregando(titulo, detalhe)" id="carregando" class="modal-carregando" role="alertdialog"
+         aria-modal="true" aria-live="polite" hidden>
+        <div class="modal-carregando-caixa">
+            <div class="spinner"></div>
+            <p><strong th:text="${titulo}">Salvando...</strong></p>
+            <p class="detalhe" th:text="${detalhe}">Isso pode levar alguns segundos.</p>
+        </div>
+    </div>
 
     <div th:fragment="mensagens">
         <div th:if="${erro}" class="w3-panel w3-pale-red w3-leftbar w3-border-red mensagem"><p th:text="${erro}"></p></div>

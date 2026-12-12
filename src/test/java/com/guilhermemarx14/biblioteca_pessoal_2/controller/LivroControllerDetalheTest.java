@@ -21,13 +21,16 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import com.guilhermemarx14.biblioteca_pessoal_2.model.Livro;
 import com.guilhermemarx14.biblioteca_pessoal_2.service.LivroService;
 import com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterCapaLivroUseCase;
+import com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterComplementosLivroUseCase;
 import com.guilhermemarx14.biblioteca_pessoal_2.usecase.ObterSumarioLivroUseCase;
+import com.guilhermemarx14.biblioteca_pessoal_2.usecase.PreencherHistoriaAutoresUseCase;
 
 class LivroControllerDetalheTest {
 
 	private LivroService livroService;
 	private ObterSumarioLivroUseCase obterSumario;
 	private ObterCapaLivroUseCase obterCapa;
+	private PreencherHistoriaAutoresUseCase preencherHistoria;
 	private MockMvc mockMvc;
 
 	@BeforeEach
@@ -35,7 +38,9 @@ class LivroControllerDetalheTest {
 		livroService = mock(LivroService.class);
 		obterSumario = mock(ObterSumarioLivroUseCase.class);
 		obterCapa = mock(ObterCapaLivroUseCase.class);
-		mockMvc = MockMvcBuilders.standaloneSetup(new LivroController(livroService, obterSumario, obterCapa)).build();
+		preencherHistoria = mock(PreencherHistoriaAutoresUseCase.class);
+		mockMvc = MockMvcBuilders.standaloneSetup(new LivroController(livroService, obterSumario, obterCapa,
+				mock(ObterComplementosLivroUseCase.class), preencherHistoria)).build();
 	}
 
 	@Test

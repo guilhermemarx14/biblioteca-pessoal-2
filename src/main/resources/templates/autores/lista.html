@@ -11,7 +11,7 @@
             <h2>✍️ Autores</h2>
         </div>
 
-        <form th:action="@{/autores}" method="post" class="cartao w3-margin-bottom" style="flex-direction: row; align-items: flex-end; gap: 12px; flex-wrap: wrap">
+        <form th:action="@{/autores}" method="post" class="cartao w3-margin-bottom" data-carregando style="flex-direction: row; align-items: flex-end; gap: 12px; flex-wrap: wrap">
             <div style="flex: 1; min-width: 220px">
                 <label for="nomeAutor"><b>Novo autor</b></label>
                 <input id="nomeAutor" name="nomeAutor" class="w3-input w3-border" style="border-radius: 8px" type="text" required>
@@ -19,27 +19,45 @@
             <button type="submit" class="w3-button btn-principal">Cadastrar</button>
         </form>
 
-        <div class="grade">
-            <div class="cartao" th:each="autor : ${autores}">
-                <h3 th:text="${autor.nomeAutor}"></h3>
-                <p class="detalhe" th:text="${autor.livros.size() + (autor.livros.size() == 1 ? ' livro' : ' livros')}"></p>
-                <div>
-                    <span class="etiqueta" th:each="livro : ${autor.livros}" th:text="${livro.titulo}"></span>
-                </div>
+        <div th:replace="~{fragments :: barraBusca('tabela-autores', 'Nome do autor ou título de um livro')}"></div>
 
-                <div class="acoes">
-                    <a th:href="@{/autores/{id}/editar(id=${autor.id})}" class="w3-button w3-small btn-principal">Editar</a>
-                    <form th:action="@{/autores/{id}/excluir(id=${autor.id})}" method="post"
-                          onsubmit="return confirm('Excluir este autor?')">
-                        <button type="submit" class="w3-button w3-small w3-red">Excluir</button>
-                    </form>
-                </div>
+        <div class="cartao tabela-cartao">
+            <div class="w3-responsive">
+                <table class="tabela" id="tabela-autores">
+                    <thead>
+                        <tr>
+                            <th>Autor</th>
+                            <th>Livros</th>
+                            <th class="coluna-acoes">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="autor : ${autores}" data-linha>
+                            <td><a th:href="@{/autores/{id}(id=${autor.id})}"><strong th:text="${@formato.capitalizar(autor.nomeAutor)}"></strong></a></td>
+                            <td>
+                                <a class="etiqueta" th:each="livro : ${autor.livros}" th:href="@{/livros/{id}(id=${livro.id})}"
+                                   th:text="${@formato.capitalizar(livro.titulo)}"></a>
+                            </td>
+                            <td class="coluna-acoes">
+                                <a th:href="@{/autores/{id}/editar(id=${autor.id})}" class="w3-button w3-small btn-principal">Editar</a>
+                                <form th:action="@{/autores/{id}/excluir(id=${autor.id})}" method="post"
+                                      style="display: inline" onsubmit="return confirm('Excluir este autor?')">
+                                    <button type="submit" class="w3-button w3-small w3-red">Excluir</button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(autores)}">
+                            <td colspan="3" class="vazio">Nenhum autor cadastrado ainda.</td>
+                        </tr>
+                        <tr class="sem-resultados" hidden>
+                            <td colspan="3" class="vazio">Nenhum autor encontrado para a busca.</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
-
-        <div class="cartao vazio" th:if="${#lists.isEmpty(autores)}">
-            <p>Nenhum autor cadastrado ainda.</p>
-        </div>
     </main>
+
+    <div th:replace="~{fragments :: modalCarregando('Buscando a história do autor...', 'Obtendo a história antes de salvar o autor. Isso pode levar alguns segundos.')}"></div>
 </body>
 </html>

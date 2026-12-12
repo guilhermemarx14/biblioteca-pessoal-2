@@ -10,7 +10,7 @@
                 <h2>Editar autor</h2>
             </div>
 
-            <form th:action="@{/autores/{id}(id=${autor.id})}" method="post" class="cartao">
+            <form th:action="@{/autores/{id}(id=${autor.id})}" method="post" class="cartao" data-carregando>
                 <p>
                     <label for="nomeAutor">Nome do autor</label>
                     <input id="nomeAutor" name="nomeAutor" class="w3-input w3-border" type="text"
@@ -23,5 +23,7 @@
             </form>
         </div>
     </main>
+
+    <div th:replace="~{fragments :: modalCarregando('Buscando a história do autor...', 'Obtendo a história antes de salvar o autor. Isso pode levar alguns segundos.')}"></div>
 </body>
 </html>

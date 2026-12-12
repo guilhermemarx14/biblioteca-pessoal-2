@@ -22,7 +22,8 @@ public class ObterSumarioLivroUseCase {
 	private final ConsultarGeminiUseCase consultarGemini;
 	private final LivroService livroService;
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-	// Busca mais recente de cada pergunta: enquanto em andamento é reaproveitada; depois de concluída, é substituída
+	// Busca mais recente de cada pergunta: enquanto em andamento é reaproveitada. Concluída, a da página (que grava) é
+	// entregue uma vez e liberada; a de quem espera o resultado é substituída por uma nova
 	private final Map<String, CompletableFuture<String>> sumarios = new ConcurrentHashMap<>();
 
 	public ObterSumarioLivroUseCase(ConsultarGeminiUseCase consultarGemini, LivroService livroService) {
@@ -59,14 +60,25 @@ public class ObterSumarioLivroUseCase {
 		}
 
 		Long id = livro.getId();
-		return sumarios.compute(pergunta + "|" + gravar, (chave, atual) -> atual != null && !atual.isDone() ? atual
-				: CompletableFuture.supplyAsync(() -> {
-					String sumario = limitar(consultarGemini.executar(pergunta));
-					if (gravar && id != null) {
-						livroService.salvarSumario(id, sumario);
-					}
-					return sumario;
-				}, executor));
+		@SuppressWarnings("unchecked")
+		CompletableFuture<String>[] entregue = new CompletableFuture[1];
+		sumarios.compute(pergunta + "|" + gravar, (chave, atual) -> {
+			if (atual != null && (!atual.isDone() || gravar)) {
+				entregue[0] = atual;
+				// Concluída é entregue uma única vez (a página para de consultar ao recebê-la); a visita seguinte
+				// tenta de novo. Sem isso, cada consulta da página chamaria o Gemini outra vez, sem parar.
+				return atual.isDone() ? null : atual;
+			}
+			entregue[0] = CompletableFuture.supplyAsync(() -> {
+				String sumario = limitar(consultarGemini.executar(pergunta));
+				if (gravar && id != null) {
+					livroService.salvarSumario(id, sumario);
+				}
+				return sumario;
+			}, executor);
+			return entregue[0];
+		});
+		return entregue[0];
 	}
 
 	@PreDestroy

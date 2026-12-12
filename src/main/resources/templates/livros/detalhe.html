@@ -8,7 +8,7 @@
         <div th:replace="~{fragments :: mensagens}"></div>
 
         <div class="pagina-titulo">
-            <h2 th:text="'📖 ' + ${livro.titulo}">Livro</h2>
+            <h2 th:text="'📖 ' + ${@formato.capitalizar(livro.titulo)}">Livro</h2>
             <div>
                 <a th:href="@{/livros}" class="w3-button w3-white w3-border">&larr; Livros</a>
                 <a th:href="@{/livros/{id}/editar(id=${livro.id})}" class="w3-button btn-principal">Editar</a>
@@ -17,17 +17,19 @@
 
         <div class="cartao detalhe-livro">
             <img id="capa" class="capa" alt="Capa do livro" hidden th:data-url="@{/livros/{id}/capa(id=${livro.id})}">
+            <div id="sem-capa" class="capa sem-capa" hidden>Capa não encontrada</div>
             <div>
             <p><strong>ISBN:</strong> <span th:text="${livro.isbn}"></span></p>
             <p>
                 <strong>Autores:</strong>
-                <span class="etiqueta" th:each="autor : ${livro.autores}" th:text="${autor.nomeAutor}"></span>
+                <a class="etiqueta" th:each="autor : ${livro.autores}" th:href="@{/autores/{id}(id=${autor.id})}"
+                   th:text="${@formato.capitalizar(autor.nomeAutor)}"></a>
                 <span th:if="${#lists.isEmpty(livro.autores)}">—</span>
             </p>
             <p>
                 <strong>Classificações:</strong>
                 <span class="etiqueta etiqueta-classificacao" th:each="c : ${livro.classificacoes}"
-                      th:text="${c.classificacao}"></span>
+                      th:text="${@formato.capitalizar(c.classificacao)}"></span>
                 <span th:if="${#lists.isEmpty(livro.classificacoes)}">—</span>
             </p>
             <p>
@@ -64,6 +66,7 @@
         carregarSumario();
 
         const capa = document.getElementById('capa');
+        const semCapa = document.getElementById('sem-capa');
         function carregarCapa() {
             fetch(capa.dataset.url)
                 .then(resposta => {
@@ -71,11 +74,14 @@
                         setTimeout(carregarCapa, 2000);
                     } else if (resposta.status === 200) {
                         resposta.text().then(url => { capa.src = url; });
+                    } else {
+                        semCapa.hidden = false;
                     }
                 })
-                .catch(() => {});
+                .catch(() => { semCapa.hidden = false; });
         }
         capa.addEventListener('load', () => { capa.hidden = false; });
+        capa.addEventListener('error', () => { semCapa.hidden = false; });
         carregarCapa();
     </script>
 </body>

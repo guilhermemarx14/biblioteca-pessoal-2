@@ -4,7 +4,7 @@
 <body>
     <header class="topo">
         <div class="topo-conteudo">
-            <h1 th:text="${'📚 ' + titulo}">📚 Biblioteca Pessoal</h1>
+            <h1 th:text="${'📚 ' + @formato.capitalizar(titulo)}">📚 Biblioteca Pessoal</h1>
         </div>
     </header>
 

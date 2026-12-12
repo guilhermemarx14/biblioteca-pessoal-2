@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,14 +25,25 @@ public class ConsultarGeminiUseCase {
 	private final RestClient restClient;
 	private final String apiKey;
 	private final String modelo;
+	private final String modeloReserva;
 	private final String nivelRaciocinio;
 	private final long pausaMs;
 
+	/** Cota diária do modelo esgotada (429): ao contrário de outras falhas, o próximo modelo pode ainda ter cota. */
+	private static class CotaEsgotadaException extends IllegalStateException {
+
+		CotaEsgotadaException(String mensagem, Throwable causa) {
+			super(mensagem, causa);
+		}
+	}
+
 	@Autowired
 	public ConsultarGeminiUseCase(ObjectProvider<RestClient.Builder> restClientBuilder,
-			@Value("${gemini.api-key:}") String apiKey, @Value("${gemini.model:gemini-3.8-flash}") String modelo,
-			@Value("${gemini.thinking-level:}") String nivelRaciocinio) {
-		this(restClientBuilder.getIfAvailable(RestClient::builder), apiKey, modelo, nivelRaciocinio);
+			@Value("${gemini.api-key:}") String apiKey, @Value("${gemini.model:gemini-3.5-flash-lite}") String modelo,
+			@Value("${gemini.thinking-level:}") String nivelRaciocinio,
+			@Value("${gemini.model-reserva:}") String modeloReserva) {
+		this(restClientBuilder.getIfAvailable(RestClient::builder), apiKey, modelo, nivelRaciocinio, PAUSA_PADRAO_MS,
+				modeloReserva);
 	}
 
 	ConsultarGeminiUseCase(RestClient.Builder restClientBuilder, String apiKey, String modelo) {
@@ -45,14 +57,29 @@ public class ConsultarGeminiUseCase {
 
 	ConsultarGeminiUseCase(RestClient.Builder restClientBuilder, String apiKey, String modelo,
 			String nivelRaciocinio, long pausaMs) {
+		this(restClientBuilder, apiKey, modelo, nivelRaciocinio, pausaMs, "");
+	}
+
+	ConsultarGeminiUseCase(RestClient.Builder restClientBuilder, String apiKey, String modelo,
+			String nivelRaciocinio, long pausaMs, String modeloReserva) {
 		this.restClient = restClientBuilder.baseUrl(BASE_URL).build();
 		this.apiKey = apiKey;
 		this.modelo = modelo;
+		this.modeloReserva = modeloReserva == null ? "" : modeloReserva.strip();
 		this.nivelRaciocinio = nivelRaciocinio == null ? "" : nivelRaciocinio.strip();
 		this.pausaMs = pausaMs;
 	}
 
 	public String executar(String pergunta) {
+		return executar(pergunta, modelo);
+	}
+
+	/**
+	 * Consulta um modelo específico; cada modelo tem a sua própria cota de uso no Gemini. Se a cota dele estiver
+	 * esgotada, tenta o modelo principal e, por fim, o modelo de reserva, para a consulta não falhar enquanto algum
+	 * modelo ainda tem cota.
+	 */
+	public String executar(String pergunta, String modeloEscolhido) {
 		if (pergunta == null || pergunta.isBlank()) {
 			throw new IllegalArgumentException("A pergunta é obrigatória");
 		}
@@ -68,23 +95,38 @@ public class ConsultarGeminiUseCase {
 					Map.of("thinkingConfig", Map.of("thinkingLevel", nivelRaciocinio.toLowerCase(Locale.ROOT))));
 		}
 
-		Map<?, ?> resposta = enviar(corpo);
-		return extrairTexto(resposta);
+		List<String> candidatos = Stream.of(modeloEscolhido, modelo, modeloReserva)
+				.filter(candidato -> candidato != null && !candidato.isBlank()).map(String::strip).distinct().toList();
+		CotaEsgotadaException ultima = null;
+		for (String candidato : candidatos) {
+			try {
+				return extrairTexto(enviar(corpo, candidato));
+			} catch (CotaEsgotadaException e) {
+				ultima = e;
+			}
+		}
+		throw new IllegalStateException("Cota de uso do Gemini esgotada para "
+				+ (candidatos.size() == 1 ? "o modelo " : "os modelos ") + String.join(" e ", candidatos)
+				+ "; tente mais tarde", ultima);
 	}
 
-	// Demanda alta (503) e limite de uso (429) costumam ser passageiros, então tenta de novo antes de desistir
-	private Map<?, ?> enviar(Map<String, Object> corpo) {
+	// Demanda alta (503) costuma ser passageira, então tenta de novo antes de desistir. Cota excedida (429) não é
+	// repetida: no plano gratuito ela é diária, e cada nova tentativa só gastaria mais da cota.
+	private Map<?, ?> enviar(Map<String, Object> corpo, String modeloUsado) {
 		for (int tentativa = 1;; tentativa++) {
 			try {
 				return restClient.post()
-						.uri("/models/{modelo}:generateContent", modelo)
+						.uri("/models/{modelo}:generateContent", modeloUsado)
 						.header("x-goog-api-key", apiKey)
 						.contentType(MediaType.APPLICATION_JSON)
 						.body(corpo)
 						.retrieve()
 						.body(Map.class);
 			} catch (RestClientResponseException e) {
-				if (tentativa < MAXIMO_TENTATIVAS && passageiro(e)) {
+				if (e.getStatusCode().value() == 429) {
+					throw new CotaEsgotadaException("Cota de uso do Gemini esgotada para o modelo " + modeloUsado, e);
+				}
+				if (tentativa < MAXIMO_TENTATIVAS && e.getStatusCode().value() == 503) {
 					pausar(tentativa);
 					continue;
 				}
@@ -93,11 +135,6 @@ public class ConsultarGeminiUseCase {
 				throw new IllegalStateException("Falha ao consultar o Gemini: " + e.getMessage(), e);
 			}
 		}
-	}
-
-	private boolean passageiro(RestClientResponseException e) {
-		int status = e.getStatusCode().value();
-		return status == 503 || status == 429;
 	}
 
 	private void pausar(int tentativa) {

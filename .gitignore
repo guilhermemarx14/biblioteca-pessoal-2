@@ -26,6 +26,9 @@ replay_pid*
 # SQLite
 *.db
 
-# Configuração com a chave da API do Gemini
-target/classes/application.properties
+# Configuração local com a chave da API do Gemini (use application.properties.example como modelo)
 src/main/resources/application.properties
+
+# Saída de build
+target/
+
